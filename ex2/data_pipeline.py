@@ -1,38 +1,14 @@
 #!/usr/bin/python3
 
 from abc import ABC, abstractmethod
-import typing
-from typing import Any
+from typing import Any, Protocol
 
-class ExportPlugin(Protocol)
+class ExportPlugin(Protocol):
+    def __init__(self)-> None:
+        pass
 
-class DataStream():
-    def __init__(self) -> None:
-        self.processors: list[DataProcessor] = []
-
-    def register_processor(self, proc: DataProcessor) -> None:
-        self.processors.append(proc)
-
-    def process_stream(self, stream: list[Any]) -> None:
-        for data in stream:
-            valid = False
-            for proc in self.processors:
-                if proc.validate(data):
-                    proc.ingest(data)
-                    valid = True
-                    break
-            if not valid:
-                print("DataStream error - Can't process element in", end="")
-                print(f"stream : {data}")
-
-    def print_processors_stats(self) -> None:
-        print("== DataStream statistics ==")
-        if len(self.processors) == 0:
-            print("No processor found, no data")
-        for proc in self.processors:
-            print(f"{proc.name}: total {proc._count} item processed", end="")
-            print(f", remaining {len(proc._tuples)} on processor")
-
+    def process_output(self, data: list[tuple[int, str]]) -> None:
+        pass
 
 class DataProcessor(ABC):
     def __init__(self) -> None:
@@ -158,6 +134,38 @@ class logProcessor(DataProcessor):
                 val = str(data.get("log_message"))
                 string = key + ": " + val
                 super().ingest(string)
+
+
+class DataStream():
+    def __init__(self) -> None:
+        self.processors: list[DataProcessor] = []
+
+    def register_processor(self, proc: DataProcessor) -> None:
+        self.processors.append(proc)
+
+    def output_pipeline(self, nb: int, plugin: ExportPlugin) -> None:
+        pass
+
+    def process_stream(self, stream: list[Any]) -> None:
+        for data in stream:
+            valid = False
+            for proc in self.processors:
+                if proc.validate(data):
+                    proc.ingest(data)
+                    valid = True
+                    break
+            if not valid:
+                print("DataStream error - Can't process element in", end="")
+                print(f"stream : {data}")
+
+    def print_processors_stats(self) -> None:
+        print("== DataStream statistics ==")
+        if len(self.processors) == 0:
+            print("No processor found, no data")
+        for proc in self.processors:
+            print(f"{proc.name}: total {proc._count} item processed", end="")
+            print(f", remaining {len(proc._tuples)} on processor")
+
 
 
 if __name__ == "__main__":
