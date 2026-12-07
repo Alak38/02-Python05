@@ -3,28 +3,58 @@
 from abc import ABC, abstractmethod
 from typing import Any, Protocol
 
-class ExportPlugin(Protocol):
-    def __init__(self)-> None:
-        pass
+TupData = tuple[int, str]
 
-    def process_output(self, data: list[tuple[int, str]]) -> None:
-        pass
+
+class ExportPlugin(Protocol):
+    def process_output(self, data: list[TupData]) -> None: ...
+
+
+class CsvExportPlugin:
+    def process_output(self, data: list[TupData]) -> None:
+        print("CSV Output:")
+        length = len(data)
+        x = 0
+        while x < length:
+            print(f"{data[x][1]}", end="")
+            x += 1
+            if x < length:
+                print(",", end="")
+            else:
+                print("")
+
+
+class JsonExportPlugin:
+    def process_output(self, data: list[TupData]) -> None:
+        print("JSON Output:")
+        length = len(data)
+        x = 0
+        print("{", end="")
+        while x < length:
+            print(f'"item_{data[x][0]}": "{data[x][1]}"', end="")
+            x += 1
+            if x < length:
+                print(", ", end="")
+            else:
+                print("}")
+
 
 class DataProcessor(ABC):
+    name = "Data Processor"
+
     def __init__(self) -> None:
-        self._tuples: list[tuple[int, str]] = []
+        self._tuples: list[TupData] = []
         self._rank: int = 0
         self._count: int = 0
 
     @abstractmethod
-    def validate(self, data: Any) -> bool:
-        ...
+    def validate(self, data: Any) -> bool: ...
 
     @abstractmethod
     def ingest(self, data: Any) -> None:
         if isinstance(data, list):
             for elem in data:
-                tup: tuple[int, str] = (self._rank, str(elem))
+                tup: TupData = (self._rank, str(elem))
                 self._tuples.append(tup)
                 self._rank += 1
                 self._count += 1
@@ -34,7 +64,7 @@ class DataProcessor(ABC):
             self._rank += 1
             self._count += 1
 
-    def output(self) -> tuple[int, str]:
+    def output(self) -> TupData:
         if not self._tuples:
             return (-1, "")
         return self._tuples.pop(0)
@@ -42,23 +72,20 @@ class DataProcessor(ABC):
 
 class NumericProcessor(DataProcessor):
     name = "Numeric Processor"
+
     def validate(self, data: Any) -> bool:
         if isinstance(data, bool):
             return False
         if isinstance(data, list):
             for elem in data:
-                if not isinstance(elem, float)\
-                        and not isinstance(elem, int):
+                if not isinstance(elem, float) and not isinstance(elem, int):
                     return False
             return True
         elif isinstance(data, float) or isinstance(data, int):
             return True
         return False
 
-    def ingest(
-            self,
-            data: float | int | list[float | int]
-            ) -> None:
+    def ingest(self, data: float | int | list[float | int]) -> None:
         try:
             if self.validate(data) is False:
                 raise TypeError("Improper numeric data")
@@ -83,10 +110,7 @@ class TextProcessor(DataProcessor):
         else:
             return False
 
-    def ingest(
-            self,
-            data: str | list[str]
-            ) -> None:
+    def ingest(self, data: str | list[str]) -> None:
         try:
             if self.validate(data) is False:
                 raise TypeError("Improper Text data")
@@ -96,7 +120,7 @@ class TextProcessor(DataProcessor):
             super().ingest(data)
 
 
-class logProcessor(DataProcessor):
+class LogProcessor(DataProcessor):
     name = "Log Processor"
 
     def validate(self, data: Any) -> bool:
@@ -113,10 +137,7 @@ class logProcessor(DataProcessor):
             return True
         return False
 
-    def ingest(
-            self,
-            data: dict[str, str] | list[dict[str, str]]
-            ) -> None:
+    def ingest(self, data: dict[str, str] | list[dict[str, str]]) -> None:
         try:
             if self.validate(data) is False:
                 raise TypeError("Improper Log data")
@@ -136,7 +157,7 @@ class logProcessor(DataProcessor):
                 super().ingest(string)
 
 
-class DataStream():
+class DataStream:
     def __init__(self) -> None:
         self.processors: list[DataProcessor] = []
 
@@ -144,7 +165,16 @@ class DataStream():
         self.processors.append(proc)
 
     def output_pipeline(self, nb: int, plugin: ExportPlugin) -> None:
-        pass
+        for proc in self.processors:
+            x = 0
+            out_lst: list[TupData] = []
+            while x < nb:
+                out = proc.output()
+                if out != (-1, ""):
+                    out_lst.append(out)
+                x += 1
+            plugin.process_output(out_lst)
+            del out_lst
 
     def process_stream(self, stream: list[Any]) -> None:
         for data in stream:
@@ -159,46 +189,60 @@ class DataStream():
                 print(f"stream : {data}")
 
     def print_processors_stats(self) -> None:
-        print("== DataStream statistics ==")
+        print("\n== DataStream statistics ==")
         if len(self.processors) == 0:
             print("No processor found, no data")
         for proc in self.processors:
             print(f"{proc.name}: total {proc._count} item processed", end="")
             print(f", remaining {len(proc._tuples)} on processor")
-
+        print()
 
 
 if __name__ == "__main__":
-    print("=== Code Nexus - Data stream ===")
+    print("=== Code Nexus - Data Pipeline ===")
 
     print("\nInitialize Data Stream...")
     stream = DataStream()
     stream.print_processors_stats()
-    print(f"\nRegistering Numeric Processor\n")
-    num = NumericProcessor()
-    stream.register_processor(num)
-    batch: list[Any] = ['Hello world', [3.14, -1, 2.71], [{'log_level': 
-         'WARNING', 'log_message': 'Telnet access! Use ssh instead'}, 
-         {'log_level':'INFO','log_message': 'User wil is connected'}],
-         42, ['Hi', 'five']]
-    print(f"Send first batch of data on stream: {batch}\n")
-    stream.process_stream(batch)
+    print("Registering processors\n")
+    stream.register_processor(NumericProcessor())
+    stream.register_processor(TextProcessor())
+    stream.register_processor(LogProcessor())
+    batch1 = [
+        "Hello world",
+        [3.14, -1, 2.71],
+        [
+            {
+                "log_level": "WARNING",
+                "log_message": "Telnet access! Use ssh instead",
+            },
+            {"log_level": "INFO", "log_message": "User wil is connected"},
+        ],
+        42,
+        ["Hi", "five"],
+    ]
+    print(f"Send first batch of data on stream: {batch1}")
+    stream.process_stream(batch1)
     stream.print_processors_stats()
-    print("\nRegistering other data processors")
-    txt = TextProcessor()
-    log = logProcessor()
-    stream.register_processor(txt)
-    stream.register_processor(log)
-    print("Send the same batch again")
-    stream.process_stream(batch)
+    print("Send 3 processed data from each processor to a CSV plugin:")
+    stream.output_pipeline(3, CsvExportPlugin())
     stream.print_processors_stats()
-
-    print("Consume some elements from the data processors:", end="")
-    print(" Numeric 3, Text 2, Log 1")
-    for x in range(3):
-        num.output()
-    for x in range(2):
-        txt.output()
-    for x in range(1):
-        log.output()
+    batch2 = [
+        21,
+        ["I love AI", "LLMs are wonderful", "Stay healthy"],
+        [
+            {"log_level": "ERROR", "log_message": "500 server crash"},
+            {
+                "log_level": "NOTICE",
+                "log_message": "Certificate expires in 10 days",
+            },
+        ],
+        [32, 42, 64, 84, 128, 168],
+        "World hello",
+    ]
+    print(f"Send another batch of data: {batch2}")
+    stream.process_stream(batch2)
+    stream.print_processors_stats()
+    print("Send 5 processed data from each processor to a JSON plugin:")
+    stream.output_pipeline(5, JsonExportPlugin())
     stream.print_processors_stats()

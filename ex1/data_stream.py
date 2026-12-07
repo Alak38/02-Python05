@@ -3,24 +3,25 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
+TupData = tuple[int, str]
+
 
 class DataProcessor(ABC):
     name = "Data Processor"
 
     def __init__(self) -> None:
-        self._tuples: list[tuple[int, str]] = []
+        self._tuples: list[TupData] = []
         self._rank: int = 0
         self._count: int = 0
 
     @abstractmethod
-    def validate(self, data: Any) -> bool:
-        ...
+    def validate(self, data: Any) -> bool: ...
 
     @abstractmethod
     def ingest(self, data: Any) -> None:
         if isinstance(data, list):
             for elem in data:
-                tup: tuple[int, str] = (self._rank, str(elem))
+                tup: TupData = (self._rank, str(elem))
                 self._tuples.append(tup)
                 self._rank += 1
                 self._count += 1
@@ -30,13 +31,13 @@ class DataProcessor(ABC):
             self._rank += 1
             self._count += 1
 
-    def output(self) -> tuple[int, str]:
+    def output(self) -> TupData:
         if not self._tuples:
             return (-1, "")
         return self._tuples.pop(0)
 
 
-class DataStream():
+class DataStream:
     def __init__(self) -> None:
         self.processors: list[DataProcessor] = []
 
@@ -56,12 +57,13 @@ class DataStream():
                 print(f"stream : {data}")
 
     def print_processors_stats(self) -> None:
-        print("== DataStream statistics ==")
+        print("\n== DataStream statistics ==")
         if len(self.processors) == 0:
             print("No processor found, no data")
         for proc in self.processors:
             print(f"{proc.name}: total {proc._count} item processed", end="")
             print(f", remaining {len(proc._tuples)} on processor")
+        print("")
 
 
 class NumericProcessor(DataProcessor):
@@ -72,18 +74,14 @@ class NumericProcessor(DataProcessor):
             return False
         if isinstance(data, list):
             for elem in data:
-                if not isinstance(elem, float)\
-                        and not isinstance(elem, int):
+                if not isinstance(elem, float) and not isinstance(elem, int):
                     return False
             return True
         elif isinstance(data, float) or isinstance(data, int):
             return True
         return False
 
-    def ingest(
-            self,
-            data: float | int | list[float | int]
-            ) -> None:
+    def ingest(self, data: float | int | list[float | int]) -> None:
         try:
             if self.validate(data) is False:
                 raise TypeError("Improper numeric data")
@@ -108,10 +106,7 @@ class TextProcessor(DataProcessor):
         else:
             return False
 
-    def ingest(
-            self,
-            data: str | list[str]
-            ) -> None:
+    def ingest(self, data: str | list[str]) -> None:
         try:
             if self.validate(data) is False:
                 raise TypeError("Improper Text data")
@@ -121,7 +116,7 @@ class TextProcessor(DataProcessor):
             super().ingest(data)
 
 
-class logProcessor(DataProcessor):
+class LogProcessor(DataProcessor):
     name = "Log Processor"
 
     def validate(self, data: Any) -> bool:
@@ -138,10 +133,7 @@ class logProcessor(DataProcessor):
             return True
         return False
 
-    def ingest(
-            self,
-            data: dict[str, str] | list[dict[str, str]]
-            ) -> None:
+    def ingest(self, data: dict[str, str] | list[dict[str, str]]) -> None:
         try:
             if self.validate(data) is False:
                 raise TypeError("Improper Log data")
@@ -167,20 +159,28 @@ if __name__ == "__main__":
     print("\nInitialize Data Stream...")
     stream = DataStream()
     stream.print_processors_stats()
-    print("\nRegistering Numeric Processor\n")
+    print("Registering Numeric Processor\n")
     num = NumericProcessor()
     stream.register_processor(num)
-    batch: list[Any] = ['Hello world', [3.14, -1, 2.71], [{'log_level':
-                        'WARNING', 'log_message': 'Telnet access! Use \
-                        ssh instead'}, {'log_level': 'INFO', 'log_message':
-                                        'User wil is connected'}],
-                        42, ['Hi', 'five']]
+    batch: list[Any] = [
+        "Hello world",
+        [3.14, -1, 2.71],
+        [
+            {
+                "log_level": "WARNING",
+                "log_message": "Telnet access! Use " "ssh instead",
+            },
+            {"log_level": "INFO", "log_message": "User wil is connected"},
+        ],
+        42,
+        ["Hi", "five"],
+    ]
     print(f"Send first batch of data on stream: {batch}\n")
     stream.process_stream(batch)
     stream.print_processors_stats()
     print("\nRegistering other data processors")
     txt = TextProcessor()
-    log = logProcessor()
+    log = LogProcessor()
     stream.register_processor(txt)
     stream.register_processor(log)
     print("Send the same batch again")
